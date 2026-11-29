@@ -1,5 +1,7 @@
 # dsh-context-panel
 
+[![npm version](https://img.shields.io/npm/v/dsh-context-panel)](https://www.npmjs.com/package/dsh-context-panel) [![license](https://img.shields.io/npm/l/dsh-context-panel)](https://github.com/aloscha-elk/dsh-context-panel/blob/main/LICENSE)
+
 **A filled context window, explained.** A DSH plugin that replaces the composer's built-in context meter with a detailed breakdown panel: how much of the model's context window is left, and what is actually taking the space.
 
 This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
