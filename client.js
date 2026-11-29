@@ -130,7 +130,20 @@ window.__ModuleLoader__.load({
       if (block === null || typeof block !== 'object') return '';
       if ((block.type === 'text' || block.type === 'reasoning') && typeof block.text === 'string') return block.text;
       if (typeof block.text === 'string') return block.text;
+      // Assistant tool-call blocks carry the requested arguments as model output text.
+      if ((block.kind === 'tool-call' || block.type === 'tool-call') && typeof block.argsRaw === 'string') return block.argsRaw;
       return '';
+    }
+
+    /**
+     * Read one payload field from a Chat view node. The `legacy.nodes` slice stores
+     * flattened data nodes (`node.content`, `node.blocks`), while registered entries
+     * may hand over `{ kind, data }` wrappers; accept both.
+     */
+    function nodeField(node, name) {
+      if (node !== null && typeof node === 'object' && node[name] !== undefined) return node[name];
+      const data = node?.data;
+      return data !== null && typeof data === 'object' ? data[name] : undefined;
     }
 
     /** Character weight of a raw argument payload, whatever shape it arrived in. */
@@ -151,27 +164,30 @@ window.__ModuleLoader__.load({
      */
     function nodeChars(node) {
       const zero = { user: 0, assistant: 0, tools: 0 };
-      const data = node?.data;
-      if (data === null || typeof data !== 'object') return zero;
+      if (node === null || typeof node !== 'object') return zero;
       if (node.kind === 'user' || node.kind === 'steering' || node.kind === 'context') {
-        const content = Array.isArray(data.content) ? data.content : [];
-        return { ...zero, user: content.reduce((sum, block) => sum + blockText(block).length, 0) };
+        const content = nodeField(node, 'content');
+        return { ...zero, user: Array.isArray(content) ? content.reduce((sum, block) => sum + blockText(block).length, 0) : 0 };
       }
       if (node.kind === 'assistant') {
-        const blocks = Array.isArray(data.blocks) ? data.blocks : [];
-        return { ...zero, assistant: blocks.reduce((sum, block) => sum + blockText(block).length, 0) };
+        const blocks = nodeField(node, 'blocks');
+        return { ...zero, assistant: Array.isArray(blocks) ? blocks.reduce((sum, block) => sum + blockText(block).length, 0) : 0 };
       }
       if (node.kind === 'tool-result') {
-        const content = Array.isArray(data.content) ? data.content : [];
-        const call = argumentsChars(data.call?.argsRaw);
-        return { ...zero, tools: call + content.reduce((sum, block) => sum + blockText(block).length + argumentsChars(block?.arguments), 0) };
+        const content = nodeField(node, 'content');
+        const call = argumentsChars(nodeField(node, 'call')?.argsRaw);
+        return {
+          ...zero,
+          tools: call + (Array.isArray(content) ? content.reduce((sum, block) => sum + blockText(block).length + argumentsChars(block?.arguments), 0) : 0)
+        };
       }
       if (node.kind === 'tool-call') {
-        const own = argumentsChars(data.argsRaw ?? data.args) + blockText(data);
-        const children = Array.isArray(data.subCalls)
-          ? data.subCalls.reduce((sum, child) => sum + nodeChars(child).tools, 0)
-          : 0;
-        return { ...zero, tools: own + children };
+        const own = argumentsChars(nodeField(node, 'argsRaw') ?? nodeField(node, 'args'));
+        const children = nodeField(node, 'subCalls');
+        return {
+          ...zero,
+          tools: own + (Array.isArray(children) ? children.reduce((sum, child) => sum + nodeChars(child).tools, 0) : 0)
+        };
       }
       return zero;
     }

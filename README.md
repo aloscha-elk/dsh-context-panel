@@ -6,6 +6,10 @@
 
 This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
 
+![Context panel](https://raw.githubusercontent.com/aloscha-elk/dsh-context-panel/main/docs/context-panel.png)
+
+_A filled context window, broken down by what is taking the space._
+
 ## What changes after installing
 
 Clicking the `%` context meter under the message composer opens a panel with:
