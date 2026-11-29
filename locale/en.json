@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Context meter",
+    "description": "Replaces the composer context meter with a detailed breakdown of context composition."
+  }
+}

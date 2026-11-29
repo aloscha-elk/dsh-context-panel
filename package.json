@@ -1,0 +1,56 @@
+{
+  "name": "dsh-context-panel",
+  "version": "1.0.0",
+  "description": "Detailed context-composition panel for the DeepSeek Harness composer, replacing the built-in context meter popover.",
+  "type": "module",
+  "license": "MIT",
+  "author": {
+    "name": "aloscha-elk",
+    "url": "https://github.com/aloscha-elk"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aloscha-elk/dsh-context-panel.git"
+  },
+  "homepage": "https://github.com/aloscha-elk/dsh-context-panel#readme",
+  "bugs": {
+    "url": "https://github.com/aloscha-elk/dsh-context-panel/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "context",
+    "tokens",
+    "context-window",
+    "composer",
+    "ui"
+  ],
+  "engines": {
+    "node": ">=22.6",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-slots"]
+    }
+  }
+}

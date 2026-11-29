@@ -1,0 +1,67 @@
+# dsh-context-panel
+
+**A filled context window, explained.** A DSH plugin that replaces the composer's built-in context meter with a detailed breakdown panel: how much of the model's context window is left, and what is actually taking the space.
+
+This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
+
+## What changes after installing
+
+Clicking the `%` context meter under the message composer opens a panel with:
+
+- **Filled share** — `Filled 25%` plus the used / total figures (`261K / 1M`).
+- **A segmented bar** — system prompt, tool definitions, and the message share, split further into your messages, model replies, and tool work, with free headroom left over.
+- **Per-row numbers** — tokens and percentage of the context window for each part.
+- **Free space** — how much headroom remains before the window is full.
+
+The panel is a single small popover; nothing else in the composer changes.
+
+## Install
+
+```bash
+dsh plugin --profile web add dsh-context-panel
+```
+
+Desktop app: install it from **Settings → Plugins** (the plugin is a client-only bundle with no build step), then reopen the app if the meter does not appear immediately.
+
+Requires a DeepSeek Harness build that ships `@deepseek-ai/dsh-token-meter` and the `conversation.composer.dock` slot (the standard Web and Desktop compositions do).
+
+## How it works
+
+The plugin registers one client-side entry in the composer dock and reads the client projections the shipped token meter already publishes:
+
+| Projection | Used for |
+|---|---|
+| `contextPressure` | filled share, used / total figures, capacity |
+| `contextBreakdown` | system prompt and tool-definition token shares |
+| loaded Chat nodes | splitting the message share into your messages, model replies, and tool work |
+
+The message split is an estimate: text length is measured on the loaded session window and scaled to the metered message total, so the rows always add up to the same used / free numbers. The panel says so in its footnote.
+
+## Compatibility
+
+- DeepSeek Harness Desktop and Web (client-only plugin, `platform: web`).
+- Tested against DeepSeek Harness `0.2.2-rc.1`.
+- English and Russian dictionaries; other locales fall back to English.
+- No host tools, no network calls, no telemetry, no filesystem access, no credentials.
+
+## Known limitations
+
+- The shipped context meter is composer chrome rather than a plugin slot, so this plugin draws its own meter in the same place and hides the built-in one with one scoped CSS rule. If a future DSH release moves or restructures the composer dock, the plugin may need a small update before the duplicate is suppressed again.
+- The message-share split is heuristic (≈4 characters per token, then scaled), not a provider tokenizer; the total used / free figures come from the token meter and are exact for display purposes.
+- Compaction reserve and a "compact chat" action are intentionally out of scope.
+
+## Development
+
+```
+index.js           host half (empty: the bundle only registers the client entry)
+client.js          client bundle — component, styles, dictionaries, slot registration
+cordis.patch.yml   inserts the plugin row
+locale/            display metadata (title/description) for Plugin Manager
+icon.svg           plugin icon
+```
+
+Install a local checkout with `dsh plugin --profile web add /absolute/path/to/repo` while iterating; the bundle is plain JavaScript and needs no build step.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
