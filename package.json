@@ -5,8 +5,8 @@
   "type": "module",
   "license": "MIT",
   "author": {
-    "name": "aloscha-elk",
-    "url": "https://github.com/aloscha-elk"
+    "name": "alexchekh",
+    "url": "https://www.npmjs.com/~alexchekh"
   },
   "repository": {
     "type": "git",
@@ -46,11 +46,16 @@
   ],
   "dsh": {
     "manifestVersion": 1,
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-slots"]
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
     }
   }
 }
