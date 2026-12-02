@@ -1,6 +1,6 @@
 # dsh-context-panel
 
-[![npm version](https://img.shields.io/npm/v/dsh-context-panel)](https://www.npmjs.com/package/dsh-context-panel) [![license](https://img.shields.io/npm/l/dsh-context-panel)](https://github.com/aloscha-elk/dsh-context-panel/blob/main/LICENSE)
+[![npm version](https://img.shields.io/npm/v/dsh-context-panel)](https://www.npmjs.com/package/dsh-context-panel) [![license](https://img.shields.io/npm/l/dsh-context-panel)](https://github.com/aloscha-elk/dsh-context-panel/blob/main/LICENSE) [![tested on DSH](https://img.shields.io/badge/tested%20on%20DSH-0.2.2--rc.5-brightgreen)](https://github.com/deepseek-ai/deepseek-harness)
 
 **A filled context window, explained.** A DSH plugin that replaces the composer's built-in context meter with a detailed breakdown panel: how much of the model's context window is left, and what is actually taking the space.
 
@@ -45,10 +45,9 @@ The message split is an estimate: text length is measured on the loaded session 
 
 ## Compatibility
 
-- DeepSeek Harness Desktop and Web (client-only plugin, `platform: web`).
-- Tested against DeepSeek Harness `0.2.2-rc.1`.
+- **Tested and working on DeepSeek Harness `0.2.2-rc.5`** — both the Desktop app and the Web composition, with the current composer and its anchor-positioned built-in context popover. Last verified on 2026-12-02; also verified earlier on `0.2.2-rc.1`.
+- Client-only plugin (`platform: web`): no host tools, no network calls, no telemetry, no filesystem access, no credentials.
 - English and Russian dictionaries; other locales fall back to English.
-- No host tools, no network calls, no telemetry, no filesystem access, no credentials.
 
 ## Known limitations
 
