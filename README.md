@@ -6,9 +6,9 @@
 
 This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
 
-![Context panel](https://raw.githubusercontent.com/aloscha-elk/dsh-context-panel/main/docs/context-panel.png)
+![Before and after: the built-in context popover and this plugin](https://raw.githubusercontent.com/aloscha-elk/dsh-context-panel/main/docs/before-after.png)
 
-_A filled context window, broken down by what is taking the space._
+_Before: the built-in popover. After: the same context, broken down by type, with the model the window belongs to._
 
 ## What changes after installing
 
