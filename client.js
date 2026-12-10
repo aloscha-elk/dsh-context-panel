@@ -32,7 +32,8 @@ window.__ModuleLoader__.load({
       '.tp-track{fill:none;stroke:var(--dsw-alias-border-l3);stroke-width:2px}',
       '.tp-fill{fill:none;stroke:var(--dsw-alias-label-tertiary);stroke-width:2px;stroke-linecap:round}',
       '.tp-panel{position:fixed;z-index:1100;box-sizing:border-box;width:min(364px,calc(100vw - 24px));border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-secondary);cursor:default;padding:14px 16px 13px;font-size:12px;line-height:18px;overflow:hidden auto}',
-      '.tp-heading{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;line-height:20px;margin-bottom:6px}',
+      '.tp-head-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}',
+      '.tp-heading{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;line-height:20px;flex:none}',
       '.tp-summary{display:flex;align-items:baseline;justify-content:space-between;gap:12px}',
       '.tp-filled{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:600;line-height:22px;font-variant-numeric:tabular-nums}',
       '.tp-figures{color:var(--dsw-alias-label-tertiary);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}',
@@ -46,7 +47,7 @@ window.__ModuleLoader__.load({
       '.tp-row dd.tp-pct{color:var(--dsw-alias-label-tertiary);min-width:56px}',
       '.tp-dot{flex:none;width:8px;height:8px;border-radius:2px;margin-right:8px;background:var(--tp-tint,var(--dsw-alias-label-tertiary))}',
       '.tp-note{margin-top:8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
-      '.tp-model{margin:-2px 0 8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+      '.tp-model{margin:0;min-width:0;max-width:62%;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.tp-stale{margin-top:8px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-module-platform,#00000014);color:var(--dsw-alias-state-warn-label,var(--dsw-alias-label-secondary));padding:6px 8px;font-size:11px;line-height:16px}',
       '.tp-system{--tp-tint:var(--dsw-static-neutral-bluish-400,#98a1ad)}',
       '.tp-toolsDefs{--tp-tint:var(--dsw-static-purple-400,#a78bfa)}',
@@ -73,7 +74,6 @@ window.__ModuleLoader__.load({
       'row.toolWork': 'Tool work',
       'row.messages': 'Messages',
       'row.free': 'Free',
-      'panel.model': 'Model: {model}',
       'panel.stale': 'The window is measured for {last}; it updates after the first reply with {next}.',
       'note': 'Shares by type are estimated from text length.',
       'lessThan': '<{value}%',
@@ -93,7 +93,6 @@ window.__ModuleLoader__.load({
       'row.toolWork': 'Работа инструментов',
       'row.messages': 'Сообщения',
       'row.free': 'Свободно',
-      'panel.model': 'Модель: {model}',
       'panel.stale': 'Окно измерено для {last}; обновится после первого ответа с {next}.',
       'note': 'Доли по типам — оценка по длине текста.',
       'lessThan': '<{value}%',
@@ -381,9 +380,9 @@ window.__ModuleLoader__.load({
       const lastSelection = selection?.lastUsed ?? null;
       const selectionChanged = nextSelection !== null && lastSelection !== null
         && (nextSelection.provider !== lastSelection.provider || nextSelection.model !== lastSelection.model);
-      const modelLine = lastSelection !== null
-        ? t('panel.model', { model: lastSelection.model })
-        : nextSelection !== null ? t('panel.model', { model: nextSelection.model }) : null;
+      const modelName = lastSelection !== null
+        ? lastSelection.model
+        : nextSelection !== null ? nextSelection.model : null;
       const staleNote = selectionChanged
         ? t('panel.stale', { last: lastSelection.model, next: nextSelection.model })
         : null;
@@ -430,8 +429,14 @@ window.__ModuleLoader__.load({
                 'aria-label': t('panel.aria'),
                 style: position ?? { visibility: 'hidden', left: 0, top: 0 }
               },
-              React.createElement('div', { className: 'tp-heading' }, t('panel.title')),
-              modelLine !== null ? React.createElement('div', { className: 'tp-model' }, modelLine) : null,
+              React.createElement(
+                'div',
+                { className: 'tp-head-row' },
+                React.createElement('div', { className: 'tp-heading' }, t('panel.title')),
+                modelName !== null
+                  ? React.createElement('div', { className: 'tp-model', title: modelName }, modelName)
+                  : null
+              ),
               React.createElement(
                 'div',
                 { className: 'tp-summary' },
