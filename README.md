@@ -43,6 +43,25 @@ The plugin registers one client-side entry in the composer dock and reads the cl
 
 The message split is an estimate: text length is measured on the loaded session window and scaled to the metered message total, so the rows always add up to the same used / free numbers. The panel says so in its footnote.
 
+### Which context window is shown
+
+The window figure comes from the route that prepared the last model request (`request/context`), so it matches the capacity the adapter will enforce:
+
+- The panel names the model the figures belong to. After switching models, the selected model gets its own window on its first request; until then the panel says the number still belongs to the previous model.
+- A route can only report capacity it knows. Models described by the installed pi-ai catalog, or declared with `contextWindow` on a hand-declared route, report their real size. Everything else falls back to the route's `defaultContextWindow`, which defaults to **1,000,000** tokens — so a 1M reading on an undeclared custom route is a fallback, not a measurement.
+
+To make a hand-declared route report real capacity, add `contextWindow` to its models:
+
+```yaml
+providers:
+  lmstudio:
+    models:
+      - id: my-model
+        contextWindow: 131072
+```
+
+For catalog-backed routes, `modelOverrides` corrects one catalog model and a `models` list replaces the route catalog; `defaultContextWindow` sets the fallback for models neither describes.
+
 ## Compatibility
 
 - **Tested and working on DeepSeek Harness `0.2.2-rc.5`** — both the Desktop app and the Web composition, with the current composer and its anchor-positioned built-in context popover. Last verified on 2026-12-02; also verified earlier on `0.2.2-rc.1`.

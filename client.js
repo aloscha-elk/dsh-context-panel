@@ -46,6 +46,8 @@ window.__ModuleLoader__.load({
       '.tp-row dd.tp-pct{color:var(--dsw-alias-label-tertiary);min-width:56px}',
       '.tp-dot{flex:none;width:8px;height:8px;border-radius:2px;margin-right:8px;background:var(--tp-tint,var(--dsw-alias-label-tertiary))}',
       '.tp-note{margin-top:8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+      '.tp-model{margin:-2px 0 8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+      '.tp-stale{margin-top:8px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-module-platform,#00000014);color:var(--dsw-alias-state-warn-label,var(--dsw-alias-label-secondary));padding:6px 8px;font-size:11px;line-height:16px}',
       '.tp-system{--tp-tint:var(--dsw-static-neutral-bluish-400,#98a1ad)}',
       '.tp-toolsDefs{--tp-tint:var(--dsw-static-purple-400,#a78bfa)}',
       '.tp-user{--tp-tint:var(--dsw-static-blue-450,#4f8cff)}',
@@ -71,6 +73,8 @@ window.__ModuleLoader__.load({
       'row.toolWork': 'Tool work',
       'row.messages': 'Messages',
       'row.free': 'Free',
+      'panel.model': 'Model: {model}',
+      'panel.stale': 'The window is measured for {last}; it updates after the first reply with {next}.',
       'note': 'Shares by type are estimated from text length.',
       'lessThan': '<{value}%',
       'kilo': '{value}K',
@@ -89,6 +93,8 @@ window.__ModuleLoader__.load({
       'row.toolWork': 'Работа инструментов',
       'row.messages': 'Сообщения',
       'row.free': 'Свободно',
+      'panel.model': 'Модель: {model}',
+      'panel.stale': 'Окно измерено для {last}; обновится после первого ответа с {next}.',
       'note': 'Доли по типам — оценка по длине текста.',
       'lessThan': '<{value}%',
       'kilo': '{value} тыс.',
@@ -338,6 +344,7 @@ window.__ModuleLoader__.load({
       const pressure = useProjection('contextPressure');
       const breakdown = useProjection('contextBreakdown');
       const nodes = useChat((snapshot) => snapshot.legacy.nodes);
+      const selection = useProjection('modelSelection');
       const [open, setOpen] = React.useState(false);
       const rootRef = React.useRef(null);
       const panelRef = React.useRef(null);
@@ -368,6 +375,19 @@ window.__ModuleLoader__.load({
 
       if (!available) return null;
 
+      // The metered window belongs to the model of the last request; a freshly
+      // selected model only gets its own window after its first request.
+      const nextSelection = selection?.next ?? null;
+      const lastSelection = selection?.lastUsed ?? null;
+      const selectionChanged = nextSelection !== null && lastSelection !== null
+        && (nextSelection.provider !== lastSelection.provider || nextSelection.model !== lastSelection.model);
+      const modelLine = lastSelection !== null
+        ? t('panel.model', { model: lastSelection.model })
+        : nextSelection !== null ? t('panel.model', { model: nextSelection.model }) : null;
+      const staleNote = selectionChanged
+        ? t('panel.stale', { last: lastSelection.model, next: nextSelection.model })
+        : null;
+
       const compact = (tokens) => {
         if (tokens < 1000) return String(Math.round(tokens));
         if (tokens < 1000000) return t('kilo', { value: format(tokens / 1000) });
@@ -388,7 +408,7 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'tp-meter',
-            title: t('meter.title'),
+            title: lastSelection === null ? t('meter.title') : `${t('meter.title')} — ${lastSelection.model}`,
             'aria-label': t('meter.aria', { percent: reading }),
             'aria-haspopup': 'dialog',
             'aria-expanded': open,
@@ -411,6 +431,7 @@ window.__ModuleLoader__.load({
                 style: position ?? { visibility: 'hidden', left: 0, top: 0 }
               },
               React.createElement('div', { className: 'tp-heading' }, t('panel.title')),
+              modelLine !== null ? React.createElement('div', { className: 'tp-model' }, modelLine) : null,
               React.createElement(
                 'div',
                 { className: 'tp-summary' },
@@ -450,7 +471,8 @@ window.__ModuleLoader__.load({
                   )
                 )
               ),
-              React.createElement('div', { className: 'tp-note' }, t('note'))
+              React.createElement('div', { className: 'tp-note' }, t('note')),
+              staleNote !== null ? React.createElement('div', { className: 'tp-stale' }, staleNote) : null
             ),
             document.body
           )
