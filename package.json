@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-panel",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Detailed context-composition panel for the DeepSeek Harness composer, replacing the built-in context meter popover.",
   "type": "module",
   "license": "MIT",
@@ -30,6 +30,9 @@
   "engines": {
     "node": ">=22.6",
     "dsh": ">=0.2.2-rc.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   },
   "exports": {
     ".": "./index.js",

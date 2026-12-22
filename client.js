@@ -75,6 +75,7 @@ window.__ModuleLoader__.load({
       'row.messages': 'Messages',
       'row.free': 'Free',
       'panel.stale': 'The window is measured for {last}; it updates after the first reply with {next}.',
+      'panel.over': 'Over the context window by {value} tokens.',
       'note': 'Shares by type are estimated from text length.',
       'lessThan': '<{value}%',
       'kilo': '{value}K',
@@ -94,6 +95,7 @@ window.__ModuleLoader__.load({
       'row.messages': 'Сообщения',
       'row.free': 'Свободно',
       'panel.stale': 'Окно измерено для {last}; обновится после первого ответа с {next}.',
+      'panel.over': 'Контекст превышает окно на {value}.',
       'note': 'Доли по типам — оценка по длине текста.',
       'lessThan': '<{value}%',
       'kilo': '{value} тыс.',
@@ -109,11 +111,14 @@ window.__ModuleLoader__.load({
      */
     function contextOccupancy(pressure) {
       const usedTokens = pressure?.projectedTokens ?? pressure?.pressureTokens;
-      if (usedTokens === undefined || pressure?.contextWindow === undefined) return null;
+      const contextWindow = pressure?.contextWindow;
+      if (!Number.isFinite(usedTokens) || usedTokens < 0) return null;
+      if (!Number.isFinite(contextWindow) || contextWindow <= 0) return null;
       return {
-        percent: Math.min(100, Math.round((usedTokens / pressure.contextWindow) * 100)),
+        percent: Math.min(100, Math.round((usedTokens / contextWindow) * 100)),
         usedTokens,
-        contextWindow: pressure.contextWindow
+        contextWindow,
+        projected: pressure?.projectedTokens !== undefined
       };
     }
 
@@ -133,11 +138,16 @@ window.__ModuleLoader__.load({
     /** Visible text of one user/assistant content block; unknown blocks contribute nothing. */
     function blockText(block) {
       if (block === null || typeof block !== 'object') return '';
-      if ((block.type === 'text' || block.type === 'reasoning') && typeof block.text === 'string') return block.text;
+      if ((block.type === 'text' || block.type === 'reasoning'
+        || block.kind === 'text' || block.kind === 'reasoning') && typeof block.text === 'string') return block.text;
       if (typeof block.text === 'string') return block.text;
-      // Assistant tool-call blocks carry the requested arguments as model output text.
-      if ((block.kind === 'tool-call' || block.type === 'tool-call') && typeof block.argsRaw === 'string') return block.argsRaw;
       return '';
+    }
+
+    /** One tool-call block, either the current AssistantBlock kind or the older node kind. */
+    function isToolCallBlock(block) {
+      return block !== null && typeof block === 'object'
+        && (block.kind === 'tool-call' || block.type === 'tool-call');
     }
 
     /**
@@ -163,11 +173,50 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Character weight of one call's arguments, counted once per callId. Current
+     * DSH AssistantBlocks and their paired ToolResultNodes carry the same call
+     * arguments, so both must share the same seen set.
+     */
+    function countCallArgs(callId, raw, seenCalls) {
+      if (callId !== undefined && callId !== null && callId !== '') {
+        if (seenCalls.has(callId)) return 0;
+        seenCalls.add(callId);
+      }
+      return argumentsChars(raw);
+    }
+
+    /** Character weight of one tool node and its nested subcalls. */
+    function toolNodeChars(node, seenCalls) {
+      const content = nodeField(node, 'content');
+      let tools = Array.isArray(content)
+        ? content.reduce((sum, block) => sum + blockText(block).length + argumentsChars(block?.arguments), 0)
+        : 0;
+      if (node.kind === 'tool-result') {
+        const call = nodeField(node, 'call');
+        if (call !== null && call !== undefined) {
+          tools += countCallArgs(nodeField(node, 'callId'), call.argsRaw, seenCalls);
+        }
+      } else {
+        tools += countCallArgs(
+          nodeField(node, 'callId') ?? nodeField(node, 'id'),
+          nodeField(node, 'argsRaw') ?? nodeField(node, 'arguments'),
+          seenCalls
+        );
+      }
+      const children = nodeField(node, 'subCalls');
+      if (Array.isArray(children)) {
+        for (const child of children) tools += nodeChars(child, seenCalls).tools;
+      }
+      return tools;
+    }
+
+    /**
      * Character weight of one Chat node, grouped by the row it feeds.
      * @param {object} node - Chat view node from `useChat((s) => s.legacy.nodes)`.
+     * @param {Set<*>} seenCalls - call ids whose arguments were already counted.
      * @returns {{user:number, assistant:number, tools:number}}
      */
-    function nodeChars(node) {
+    function nodeChars(node, seenCalls = new Set()) {
       const zero = { user: 0, assistant: 0, tools: 0 };
       if (node === null || typeof node !== 'object') return zero;
       if (node.kind === 'user' || node.kind === 'steering' || node.kind === 'context') {
@@ -176,23 +225,21 @@ window.__ModuleLoader__.load({
       }
       if (node.kind === 'assistant') {
         const blocks = nodeField(node, 'blocks');
-        return { ...zero, assistant: Array.isArray(blocks) ? blocks.reduce((sum, block) => sum + blockText(block).length, 0) : 0 };
+        if (!Array.isArray(blocks)) return zero;
+        let assistant = 0;
+        let tools = 0;
+        for (const block of blocks) {
+          if (isToolCallBlock(block)) {
+            tools += countCallArgs(block.callId ?? block.id, block.argsRaw ?? block.arguments, seenCalls);
+          } else {
+            assistant += blockText(block).length;
+          }
+        }
+        return { ...zero, assistant, tools };
       }
-      if (node.kind === 'tool-result') {
-        const content = nodeField(node, 'content');
-        const call = argumentsChars(nodeField(node, 'call')?.argsRaw);
-        return {
-          ...zero,
-          tools: call + (Array.isArray(content) ? content.reduce((sum, block) => sum + blockText(block).length + argumentsChars(block?.arguments), 0) : 0)
-        };
-      }
-      if (node.kind === 'tool-call') {
-        const own = argumentsChars(nodeField(node, 'argsRaw') ?? nodeField(node, 'args'));
-        const children = nodeField(node, 'subCalls');
-        return {
-          ...zero,
-          tools: own + (Array.isArray(children) ? children.reduce((sum, child) => sum + nodeChars(child).tools, 0) : 0)
-        };
+      if (node.kind === 'tool-result' || node.kind === 'tool-call'
+        || node.phase === 'preparing' || node.phase === 'start') {
+        return { ...zero, tools: toolNodeChars(node, seenCalls) };
       }
       return zero;
     }
@@ -205,8 +252,9 @@ window.__ModuleLoader__.load({
     function messageWeights(nodes) {
       if (!Array.isArray(nodes) || nodes.length === 0) return null;
       const total = { user: 0, assistant: 0, tools: 0 };
+      const seenCalls = new Set();
       for (const node of nodes) {
-        const weight = nodeChars(node);
+        const weight = nodeChars(node, seenCalls);
         total.user += weight.user;
         total.assistant += weight.assistant;
         total.tools += weight.tools;
@@ -222,7 +270,7 @@ window.__ModuleLoader__.load({
     function buildModel({ pressure, breakdown, nodes }) {
       const occupancy = contextOccupancy(pressure);
       if (occupancy === null) return null;
-      const { percent, usedTokens, contextWindow } = occupancy;
+      const { percent, usedTokens, contextWindow, projected } = occupancy;
       const freeTokens = Math.max(0, contextWindow - usedTokens);
       const parts = [];
 
@@ -249,25 +297,39 @@ window.__ModuleLoader__.load({
       }
 
       const partsTotal = parts.reduce((sum, part) => sum + part.tokens, 0);
-      const rows = parts.map((part) => ({
-        key: part.key,
-        tokens: part.tokens,
-        percent: partsTotal > 0 ? (usedTokens * (part.tokens / partsTotal) / contextWindow) * 100 : 0,
-        color: part.color
-      }));
-      const segments = parts.map((part) => ({
-        key: part.key,
-        color: part.color,
-        width: partsTotal > 0 ? (percent * part.tokens) / partsTotal : 0
-      }));
+      // The token-meter breakdown is heuristic and does not sum to the
+      // provider-anchored used count. Re-base every part onto that count, and
+      // onto the bounded percent, so the token numbers and the percentages
+      // describe the same total (the old code mixed both bases).
+      const visibleUsed = Math.min(usedTokens, contextWindow);
+      const rows = parts.map((part) => {
+        const share = partsTotal > 0 ? part.tokens / partsTotal : 0;
+        return {
+          key: part.key,
+          tokens: visibleUsed * share,
+          percent: percent * share,
+          color: part.color
+        };
+      });
+      const segments = rows
+        .filter((row) => row.percent > 0)
+        .map((row) => ({ key: row.key, color: row.color, width: row.percent }));
       rows.push({ key: 'row.free', tokens: freeTokens, percent: 100 - percent, color: 'tp-system' });
 
-      return { percent, usedTokens, contextWindow, rows, segments };
+      return {
+        percent,
+        usedTokens,
+        contextWindow,
+        projected,
+        overTokens: Math.max(0, usedTokens - contextWindow),
+        rows,
+        segments
+      };
     }
     //#endregion
 
     //#region components
-    /** Keep one fixed popover inside the viewport, anchored above its trigger. */
+    /** Keep one fixed popover inside the viewport, above its trigger or below when it fits better. */
     function useAnchorPosition(open, anchorRef) {
       const [position, setPosition] = React.useState(null);
       React.useLayoutEffect(() => {
@@ -277,14 +339,35 @@ window.__ModuleLoader__.load({
         }
         const place = () => {
           const anchor = anchorRef.current;
-          if (anchor === null) return;
+          if (anchor === null) {
+            setPosition(null);
+            return;
+          }
           const rect = anchor.getBoundingClientRect();
           const margin = 12;
-          const width = Math.min(364, window.innerWidth - margin * 2);
-          const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - width / 2), window.innerWidth - margin - width);
-          const bottom = window.innerHeight - rect.top + 8;
-          const maxHeight = Math.max(180, window.innerHeight - margin - bottom - 8);
-          setPosition({ left, bottom, maxHeight, width });
+          const gap = 8;
+          const width = Math.min(364, Math.max(0, window.innerWidth - margin * 2));
+          const left = Math.min(
+            Math.max(margin, rect.left + rect.width / 2 - width / 2),
+            Math.max(margin, window.innerWidth - margin - width)
+          );
+          const spaceAbove = rect.top - gap - margin;
+          const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+          if (spaceBelow > spaceAbove) {
+            setPosition({
+              left,
+              top: rect.bottom + gap,
+              maxHeight: Math.max(0, spaceBelow),
+              width
+            });
+          } else {
+            setPosition({
+              left,
+              bottom: window.innerHeight - rect.top + gap,
+              maxHeight: Math.max(0, spaceAbove),
+              width
+            });
+          }
         };
         place();
         window.addEventListener('resize', place);
@@ -297,12 +380,37 @@ window.__ModuleLoader__.load({
       return position;
     }
 
-    /** Dismiss on Escape or a pointer outside trigger and panel. */
-    function useDismiss(open, setOpen, rootRef, panelRef) {
+    /** Dismiss on Escape or a pointer outside trigger and panel, and keep focus in the dialog. */
+    function useDismiss(open, setOpen, rootRef, panelRef, triggerRef) {
       React.useEffect(() => {
         if (!open) return undefined;
         const onKeyDown = (event) => {
-          if (event.key === 'Escape') setOpen(false);
+          if (event.key === 'Escape') {
+            setOpen(false);
+            const trigger = triggerRef.current;
+            if (trigger !== null && typeof trigger.focus === 'function') trigger.focus();
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const panel = panelRef.current;
+          if (panel === null || panel.contains(document.activeElement) !== true) return;
+          const focusables = panel.querySelectorAll(
+            'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+          );
+          if (focusables.length === 0) {
+            event.preventDefault();
+            panel.focus();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
         };
         const onPointerDown = (event) => {
           const target = event.target;
@@ -315,7 +423,25 @@ window.__ModuleLoader__.load({
           document.removeEventListener('keydown', onKeyDown);
           document.removeEventListener('pointerdown', onPointerDown, true);
         };
-      }, [open, setOpen, rootRef, panelRef]);
+      }, [open, setOpen, rootRef, panelRef, triggerRef]);
+    }
+
+    /**
+     * Remember which route produced the current provider pressure sample.
+     * `modelSelection.lastUsed` advances on request/header, before the matching
+     * usage sample arrives, so pairing it directly with contextPressure can
+     * attribute the previous window to the model the request just switched to.
+     */
+    function usePressureSelection(pressure, selection) {
+      const sample = pressure?.pressureTokens;
+      const lastUsed = selection?.lastUsed ?? null;
+      const held = React.useRef({ sample: undefined, selection: null });
+      if (held.current.sample !== sample) {
+        held.current = { sample, selection: lastUsed };
+      } else if (held.current.selection === null && lastUsed !== null) {
+        held.current = { sample, selection: lastUsed };
+      }
+      return held.current.selection;
     }
 
     /** Occupancy ring: 14px viewBox, 2px stroke, matching the shipped geometry. */
@@ -345,14 +471,23 @@ window.__ModuleLoader__.load({
       const nodes = useChat((snapshot) => snapshot.legacy.nodes);
       const selection = useProjection('modelSelection');
       const [open, setOpen] = React.useState(false);
+      const panelId = React.useId();
       const rootRef = React.useRef(null);
       const panelRef = React.useRef(null);
+      const triggerRef = React.useRef(null);
+      const focusOnOpen = React.useRef(false);
       const position = useAnchorPosition(open, rootRef);
-      useDismiss(open, setOpen, rootRef, panelRef);
+      useDismiss(open, setOpen, rootRef, panelRef, triggerRef);
+      const sampleSelection = usePressureSelection(pressure, selection);
 
       const localeId = activeLocaleId(localeFace);
       const format = React.useMemo(() => {
-        const formatter = new Intl.NumberFormat(localeId, { maximumFractionDigits: 1 });
+        let formatter;
+        try {
+          formatter = new Intl.NumberFormat(localeId, { maximumFractionDigits: 1 });
+        } catch {
+          formatter = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+        }
         return (value) => formatter.format(value);
       }, [localeId]);
 
@@ -361,6 +496,13 @@ window.__ModuleLoader__.load({
         [pressure, breakdown, nodes]
       );
       const available = model !== null;
+
+      // A model switch can temporarily remove capacity while this component
+      // stays mounted. Close the now-unavailable panel instead of revealing
+      // it again when the next route reports its window.
+      React.useEffect(() => {
+        if (!available && open) setOpen(false);
+      }, [available, open]);
 
       // Suppress the shipped ring only while this replacement is actually rendered.
       React.useEffect(() => {
@@ -372,32 +514,47 @@ window.__ModuleLoader__.load({
         };
       }, [available]);
 
+      // Moving focus into the dialog makes its name readable to screen readers
+      // and puts Escape/Tab on the dialog rather than on the page behind it.
+      // Wait for the anchor position: the first open commit is still hidden
+      // until useLayoutEffect has measured it, and a hidden node cannot focus.
+      React.useEffect(() => {
+        if (!open) {
+          focusOnOpen.current = false;
+          return;
+        }
+        if (position === null || focusOnOpen.current) return;
+        focusOnOpen.current = true;
+        panelRef.current?.focus({ preventScroll: true });
+      }, [open, position]);
+
       if (!available) return null;
 
-      // The metered window belongs to the model of the last request; a freshly
-      // selected model only gets its own window after its first request.
+      // The metered window belongs to the route that produced the pressure
+      // sample; a newly selected route gets its own window after its first reply.
       const nextSelection = selection?.next ?? null;
-      const lastSelection = selection?.lastUsed ?? null;
-      const selectionChanged = nextSelection !== null && lastSelection !== null
-        && (nextSelection.provider !== lastSelection.provider || nextSelection.model !== lastSelection.model);
-      const modelName = lastSelection !== null
-        ? lastSelection.model
-        : nextSelection !== null ? nextSelection.model : null;
+      const selectionChanged = sampleSelection !== null && nextSelection !== null
+        && (nextSelection.provider !== sampleSelection.provider || nextSelection.model !== sampleSelection.model);
+      const modelName = sampleSelection?.model ?? nextSelection?.model ?? null;
       const staleNote = selectionChanged
-        ? t('panel.stale', { last: lastSelection.model, next: nextSelection.model })
+        ? t('panel.stale', { last: sampleSelection.model, next: nextSelection.model })
         : null;
 
       const compact = (tokens) => {
-        if (tokens < 1000) return String(Math.round(tokens));
-        if (tokens < 1000000) return t('kilo', { value: format(tokens / 1000) });
+        if (tokens < 999.5) return String(Math.round(tokens));
+        if (tokens < 999950) return t('kilo', { value: format(tokens / 1000) });
         return t('mega', { value: format(tokens / 1000000) });
       };
+      const overNote = model.overTokens > 0
+        ? t('panel.over', { value: compact(model.overTokens) })
+        : null;
       const percentText = (value) => {
         if (value <= 0) return '0%';
         if (value < 0.1) return t('lessThan', { value: format(0.1) });
         return `${format(value)}%`;
       };
-      const reading = `${format(model.percent)}%`;
+      const percentNumber = format(model.percent);
+      const reading = `${percentNumber}%`;
 
       const trigger = React.createElement(
         'span',
@@ -406,11 +563,13 @@ window.__ModuleLoader__.load({
           'button',
           {
             type: 'button',
+            ref: triggerRef,
             className: 'tp-meter',
-            title: lastSelection === null ? t('meter.title') : `${t('meter.title')} — ${lastSelection.model}`,
-            'aria-label': t('meter.aria', { percent: reading }),
+            title: modelName === null ? t('meter.title') : `${t('meter.title')} — ${modelName}`,
+            'aria-label': t('meter.aria', { percent: percentNumber }),
             'aria-haspopup': 'dialog',
             'aria-expanded': open,
+            'aria-controls': open ? panelId : undefined,
             onClick: () => setOpen(!open)
           },
           React.createElement(MeterRing, { percent: model.percent }),
@@ -424,8 +583,10 @@ window.__ModuleLoader__.load({
               'div',
               {
                 ref: panelRef,
+                id: panelId,
                 className: 'tp-panel',
                 role: 'dialog',
+                tabIndex: -1,
                 'aria-label': t('panel.aria'),
                 style: position ?? { visibility: 'hidden', left: 0, top: 0 }
               },
@@ -441,7 +602,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'tp-summary' },
                 React.createElement('span', { className: 'tp-filled' }, t('panel.filled', { percent: format(model.percent) })),
-                React.createElement('span', { className: 'tp-figures' }, `${compact(model.usedTokens)} / ${compact(model.contextWindow)}`)
+                React.createElement('span', { className: 'tp-figures' }, `${model.projected ? '~' : ''}${compact(model.usedTokens)} / ${compact(model.contextWindow)}`)
               ),
               React.createElement(
                 'div',
@@ -477,6 +638,7 @@ window.__ModuleLoader__.load({
                 )
               ),
               React.createElement('div', { className: 'tp-note' }, t('note')),
+              overNote !== null ? React.createElement('div', { className: 'tp-stale' }, overNote) : null,
               staleNote !== null ? React.createElement('div', { className: 'tp-stale' }, staleNote) : null
             ),
             document.body

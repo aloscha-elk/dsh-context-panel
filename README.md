@@ -1,6 +1,6 @@
 # dsh-context-panel
 
-[![npm version](https://img.shields.io/npm/v/dsh-context-panel)](https://www.npmjs.com/package/dsh-context-panel) [![license](https://img.shields.io/npm/l/dsh-context-panel)](https://github.com/aloscha-elk/dsh-context-panel/blob/main/LICENSE) [![tested on DSH](https://img.shields.io/badge/tested%20on%20DSH-0.2.2--rc.5-brightgreen)](https://github.com/deepseek-ai/deepseek-harness)
+[![npm version](https://img.shields.io/npm/v/dsh-context-panel)](https://www.npmjs.com/package/dsh-context-panel) [![license](https://img.shields.io/npm/l/dsh-context-panel)](https://github.com/aloscha-elk/dsh-context-panel/blob/main/LICENSE) [![tested on DSH](https://img.shields.io/badge/tested%20on%20DSH-0.3.0--rc.3-brightgreen)](https://github.com/deepseek-ai/deepseek-harness)
 
 **A filled context window, explained.** A DSH plugin that replaces the composer's built-in context meter with a detailed breakdown panel: how much of the model's context window is left, and what is actually taking the space.
 
@@ -41,13 +41,13 @@ The plugin registers one client-side entry in the composer dock and reads the cl
 | `contextBreakdown` | system prompt and tool-definition token shares |
 | loaded Chat nodes | splitting the message share into your messages, model replies, and tool work |
 
-The message split is an estimate: text length is measured on the loaded session window and scaled to the metered message total, so the rows always add up to the same used / free numbers. The panel says so in its footnote.
+The message split is an estimate: text length is used as a relative weight over the loaded session window and scaled to the metered used count, so the token rows and percentages agree with the headline. When the window is exceeded, the composition is clipped to the window and a note shows the overage. The panel says the split is estimated in its footnote.
 
 ### Which context window is shown
 
 The window figure comes from the route that prepared the last model request (`request/context`), so it matches the capacity the adapter will enforce:
 
-- The panel names the model the figures belong to. After switching models, the selected model gets its own window on its first request; until then the panel says the number still belongs to the previous model.
+- The panel names the model the figures belong to. After switching models, the selected model gets its own window on its first request; until its first reply reports usage, the panel says the number still belongs to the previous model.
 - A route can only report capacity it knows. Models described by the installed pi-ai catalog, or declared with `contextWindow` on a hand-declared route, report their real size. Everything else falls back to the route's `defaultContextWindow`, which defaults to **1,000,000** tokens — so a 1M reading on an undeclared custom route is a fallback, not a measurement.
 
 To make a hand-declared route report real capacity, add `contextWindow` to its models:
@@ -64,14 +64,14 @@ For catalog-backed routes, `modelOverrides` corrects one catalog model and a `mo
 
 ## Compatibility
 
-- **Tested and working on DeepSeek Harness `0.2.2-rc.5`** — both the Desktop app and the Web composition, with the current composer and its anchor-positioned built-in context popover. Last verified on 2026-12-02; also verified earlier on `0.2.2-rc.1`.
+- **Tested and working on DeepSeek Harness `0.3.0-rc.3` (Desktop)** — the current composer and its anchor-positioned built-in context popover. Last verified on 2026-12-22; earlier verified on `0.2.2-rc.5` and `0.2.2-rc.1`.
 - Client-only plugin (`platform: web`): no host tools, no network calls, no telemetry, no filesystem access, no credentials.
 - English and Russian dictionaries; other locales fall back to English.
 
 ## Known limitations
 
 - The shipped context meter is composer chrome rather than a plugin slot, so this plugin draws its own meter in the same place and hides the built-in one with one scoped CSS rule. If a future DSH release moves or restructures the composer dock, the plugin may need a small update before the duplicate is suppressed again.
-- The message-share split is heuristic (≈4 characters per token, then scaled), not a provider tokenizer; the total used / free figures come from the token meter and are exact for display purposes.
+- The message-share split uses character length as a relative weight, not a provider tokenizer. The token-meter's `contextBreakdown` is itself heuristic and its raw values do not sum to provider-reported usage; the panel rebases its proportions onto the metered used count. A leading `~` on the used figure marks the token-meter's projected count (a provider sample plus its heuristic surface delta); without the tilde it is the provider-reported pressure alone. Display rounding may move a row by one unit.
 - Compaction reserve and a "compact chat" action are intentionally out of scope.
 
 ## Development
@@ -85,6 +85,8 @@ icon.svg           plugin icon
 ```
 
 Install a local checkout with `dsh plugin --profile web add /absolute/path/to/repo` while iterating; the bundle is plain JavaScript and needs no build step.
+
+Run `npm test` for the Node regression suite covering the view-model helpers.
 
 ## License
 
